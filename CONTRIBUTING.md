@@ -58,6 +58,7 @@ go build -o skill-validator ./cmd/skill-validator
 If you've found a bug, check [existing issues](https://github.com/agent-ecosystem/skill-validator/issues)
 first. If it hasn't been reported, open an issue describing the bug, then submit
 a PR with the fix. Include a test that reproduces the bug where practical.
+Fixes written with AI help are welcome; see [AI usage](#ai-usage).
 
 ### New features
 
@@ -102,6 +103,19 @@ We expect contributors to use AI tools. If you use AI to help write code, review
 the output before submitting. Make sure tests pass, the code handles edge cases
 you care about, and you understand what it does. The bar is the same whether you
 wrote it by hand or not.
+
+First-time contributors are welcome, whatever your background. If you use
+skill-validator, run into a bug, and use an AI tool to help you fix it, that is
+a contribution we want. You don't need to be a Go developer to send a PR.
+
+What we do not accept is mass AI-generated activity: pull requests produced by
+an agent scanning the source of many repositories and opened in bulk, with no
+sign that the person behind them uses the tool. We close these without
+reviewing the code. This project is maintained by an indie developer with
+limited time, and that time goes to the people who use it.
+
+If a PR of yours is closed this way by mistake, say so in a comment. Telling us
+how you use skill-validator and what you ran into is enough to reopen it.
 
 ## Code of Conduct
 
