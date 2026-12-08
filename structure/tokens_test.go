@@ -1,8 +1,10 @@
 package structure
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/agent-ecosystem/skill-validator/types"
 )
@@ -547,4 +549,42 @@ func TestCountAssetFiles(t *testing.T) {
 			t.Errorf("expected 1 other count for unknown dir, got %d", len(otherCounts))
 		}
 	})
+}
+
+func TestCountTokensMatchesWholeEncoding(t *testing.T) {
+	enc, err := getEncoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&b, "## Section %d\n\nRun `tool --flag=%d` and check the output, then continue.\n\n", i, i)
+		if i%100 == 0 {
+			b.WriteString(strings.Repeat("word ", 3000) + "\n")
+		}
+	}
+	text := b.String()
+	whole, _, _ := enc.Encode(text)
+	if got := countTokens(enc, text); got != len(whole) {
+		t.Errorf("countTokens = %d, encoding the whole text = %d", got, len(whole))
+	}
+}
+
+func TestCountTokensLongRunIsFast(t *testing.T) {
+	enc, err := getEncoder()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Encoded whole, each of these takes minutes: the tokenizer's time
+	// grows with the square of a run's length.
+	for _, run := range []string{" ", "\n", "a", "="} {
+		start := time.Now()
+		got := countTokens(enc, strings.Repeat(run, 1<<20))
+		if elapsed := time.Since(start); elapsed > 10*time.Second {
+			t.Errorf("%q run: took %v", run, elapsed)
+		}
+		if got == 0 {
+			t.Errorf("%q run: no tokens counted", run)
+		}
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/tiktoken-go/tokenizer"
 
@@ -67,6 +68,65 @@ func getEncoder() (tokenizer.Codec, error) {
 	return cachedEnc, encoderErr
 }
 
+const (
+	// tokenChunkBytes is the most text encoded in one call. The tokenizer's
+	// time grows with the square of the length of a run it cannot split
+	// (spaces, newlines, one long word, repeated punctuation): a 1 MB run
+	// of spaces takes minutes. Encoding in chunks keeps it linear.
+	tokenChunkBytes = 8 << 10
+	// tokenHardCutBytes is where a chunk is cut when no token boundary was
+	// found in it. Only long unsplittable runs are cut this way, and the
+	// count can differ by a token at each such cut.
+	tokenHardCutBytes = 1 << 10
+)
+
+// countTokens returns the number of tokens in text, encoding it in chunks
+// that end on token boundaries, so that the total matches encoding the
+// whole text at once.
+func countTokens(enc tokenizer.Codec, text string) int {
+	total := 0
+	for len(text) > 0 {
+		n := len(text)
+		if n > tokenChunkBytes {
+			n = tokenChunkCut(text)
+		}
+		ids, _, _ := enc.Encode(text[:n])
+		total += len(ids)
+		text = text[n:]
+	}
+	return total
+}
+
+// tokenChunkCut returns where to end the next chunk of text, which is
+// longer than tokenChunkBytes: the last token boundary before that length,
+// or a hard cut at a rune boundary when there is none. A boundary is the
+// end of a line break followed by a non-space, or a space between a
+// non-space and a letter (the space starts the next word's token).
+func tokenChunkCut(text string) int {
+	for i := tokenChunkBytes; i > 1; i-- {
+		prev, next := text[i-1], text[i]
+		if prev == '\n' && !isASCIISpace(next) {
+			return i
+		}
+		if next == ' ' && i+1 < len(text) && !isASCIISpace(prev) && isASCIILetter(text[i+1]) {
+			return i
+		}
+	}
+	cut := tokenHardCutBytes
+	for cut < len(text) && !utf8.RuneStart(text[cut]) {
+		cut++
+	}
+	return cut
+}
+
+func isASCIISpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == '\v' || b == '\f'
+}
+
+func isASCIILetter(b byte) bool {
+	return ('a' <= b && b <= 'z') || ('A' <= b && b <= 'Z')
+}
+
 // CheckTokens counts tokens for the SKILL.md body, reference files, asset files,
 // and non-standard files. It returns validation results, standard token counts,
 // and non-standard ("other") token counts.
@@ -82,8 +142,7 @@ func CheckTokens(dir, body string, opts Options) ([]types.Result, []types.TokenC
 	}
 
 	// Count SKILL.md body tokens
-	bodyTokens, _, _ := enc.Encode(body)
-	bodyCount := len(bodyTokens)
+	bodyCount := countTokens(enc, body)
 	counts = append(counts, types.TokenCount{File: "SKILL.md body", Tokens: bodyCount})
 
 	// Warn if body exceeds 5000 tokens
@@ -117,8 +176,7 @@ func CheckTokens(dir, body string, opts Options) ([]types.Result, []types.TokenC
 				results = append(results, ctx.WarnFilef(relPath, "could not read %s: %v", relPath, err))
 				continue
 			}
-			tokens, _, _ := enc.Encode(string(data))
-			fileTokens := len(tokens)
+			fileTokens := countTokens(enc, string(data))
 			relPath := "references/" + entry.Name()
 			counts = append(counts, types.TokenCount{
 				File:      relPath,
@@ -291,8 +349,7 @@ func countAssetFiles(dir string, enc tokenizer.Codec) []types.TokenCount {
 			return nil
 		}
 		rel, _ := filepath.Rel(dir, path)
-		tokens, _, _ := enc.Encode(string(data))
-		counts = append(counts, types.TokenCount{File: filepath.ToSlash(rel), Tokens: len(tokens), Truncated: truncated})
+		counts = append(counts, types.TokenCount{File: filepath.ToSlash(rel), Tokens: countTokens(enc, string(data)), Truncated: truncated})
 		return nil
 	})
 
@@ -373,8 +430,7 @@ func countOtherFiles(dir string, enc tokenizer.Codec, opts Options, exclusions *
 			if err != nil {
 				continue
 			}
-			tokens, _, _ := enc.Encode(string(data))
-			counts = append(counts, types.TokenCount{File: name, Tokens: len(tokens), Truncated: truncated})
+			counts = append(counts, types.TokenCount{File: name, Tokens: countTokens(enc, string(data)), Truncated: truncated})
 		}
 	}
 
@@ -418,8 +474,7 @@ func countFilesInDir(rootDir, dirName string, enc tokenizer.Codec, exclusions *t
 		if err != nil {
 			return nil
 		}
-		tokens, _, _ := enc.Encode(string(data))
-		counts = append(counts, types.TokenCount{File: filepath.ToSlash(rel), Tokens: len(tokens), Truncated: truncated})
+		counts = append(counts, types.TokenCount{File: filepath.ToSlash(rel), Tokens: countTokens(enc, string(data)), Truncated: truncated})
 		return nil
 	})
 
@@ -452,8 +507,7 @@ func countRootFiles(dir string, enc tokenizer.Codec) []types.TokenCount {
 		if err != nil {
 			continue
 		}
-		tokens, _, _ := enc.Encode(string(data))
-		counts = append(counts, types.TokenCount{File: name, Tokens: len(tokens), Truncated: truncated})
+		counts = append(counts, types.TokenCount{File: name, Tokens: countTokens(enc, string(data)), Truncated: truncated})
 	}
 	return counts
 }
