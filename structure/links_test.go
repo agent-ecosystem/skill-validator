@@ -18,6 +18,37 @@ func TestCheckInternalLinks(t *testing.T) {
 		requireResult(t, results, types.Pass, "internal link: references/guide.md (exists)")
 	})
 
+	t.Run("links with a URI scheme are not files", func(t *testing.T) {
+		dir := t.TempDir()
+		body := "[call](tel:+15551234) [open](vscode://file/x) [mail](MAILTO:a@example.com) [data](data:text/plain,hi)"
+		results := CheckInternalLinks(dir, body)
+		requireNoLevel(t, results, types.Error)
+	})
+
+	t.Run("percent-encoded path", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "references/my guide.md", "content")
+		body := "See [guide](references/my%20guide.md)."
+		results := CheckInternalLinks(dir, body)
+		requireNoLevel(t, results, types.Error)
+		requireResultContaining(t, results, types.Pass, "(exists)")
+	})
+
+	t.Run("query string", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFile(t, dir, "references/guide.md", "content")
+		body := "See [guide](references/guide.md?plain=1#setup)."
+		results := CheckInternalLinks(dir, body)
+		requireNoLevel(t, results, types.Error)
+	})
+
+	t.Run("missing file with a query string is still broken", func(t *testing.T) {
+		dir := t.TempDir()
+		body := "See [guide](references/missing.md?plain=1)."
+		results := CheckInternalLinks(dir, body)
+		requireResultContaining(t, results, types.Error, "broken internal link: references/missing.md")
+	})
+
 	t.Run("missing file", func(t *testing.T) {
 		dir := t.TempDir()
 		body := "See [guide](references/missing.md)."

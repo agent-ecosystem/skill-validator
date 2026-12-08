@@ -1,14 +1,21 @@
 package structure
 
 import (
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/agent-ecosystem/skill-validator/links"
 	"github.com/agent-ecosystem/skill-validator/types"
 	"github.com/agent-ecosystem/skill-validator/util"
 )
+
+// uriSchemePattern matches a link that starts with a URI scheme (RFC 3986,
+// section 3.1). Two or more characters are required so that a Windows drive
+// letter ("C:") is not taken for a scheme.
+var uriSchemePattern = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9+.-]+:`)
 
 // CheckInternalLinks validates relative (internal) links in the skill body.
 // Broken internal links indicate a structural problem: the skill references
@@ -27,18 +34,26 @@ func CheckInternalLinks(dir, body string) []types.Result {
 		if strings.Contains(link, "{") {
 			continue
 		}
-		// Skip HTTP(S) links — those are external
-		if strings.HasPrefix(link, "http://") || strings.HasPrefix(link, "https://") {
+		// Skip anything with a URI scheme (https:, mailto:, tel:, file:,
+		// vscode:): those are not paths in the skill package. HTTP(S)
+		// links are checked by validate links.
+		if uriSchemePattern.MatchString(link) {
 			continue
 		}
-		// Skip mailto and anchor links
-		if strings.HasPrefix(link, "mailto:") || strings.HasPrefix(link, "#") {
+		// Skip anchor links
+		if strings.HasPrefix(link, "#") {
 			continue
 		}
-		// Strip fragment identifier (e.g. "guide.md#heading" → "guide.md")
+		// Strip the fragment and query (e.g. "guide.md#heading" → "guide.md")
 		link, _, _ = strings.Cut(link, "#")
+		link, _, _ = strings.Cut(link, "?")
 		if link == "" {
 			continue
+		}
+		// A link destination is URL-encoded: references/my%20guide.md
+		// names the file "references/my guide.md".
+		if decoded, err := url.PathUnescape(link); err == nil {
+			link = decoded
 		}
 		// Relative link — check file existence
 		resolved := filepath.Clean(filepath.Join(dir, link))
