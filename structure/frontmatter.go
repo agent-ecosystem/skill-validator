@@ -29,6 +29,11 @@ func CheckFrontmatter(s *skill.Skill, opts Options) []types.Result {
 	ctx := types.ResultContext{Category: "Frontmatter", File: "SKILL.md"}
 	var results []types.Result
 
+	if s.HasBOM {
+		results = append(results, ctx.Warn("SKILL.md starts with a UTF-8 byte order mark — "+
+			"agent platforms that do not strip it will not find the frontmatter; save the file as UTF-8 without a BOM"))
+	}
+
 	// Check name
 	name := s.Frontmatter.Name
 	if name == "" {

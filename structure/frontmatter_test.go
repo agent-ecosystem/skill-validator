@@ -490,3 +490,11 @@ func TestCheckFrontmatter_AllowExtraFrontmatter(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckFrontmatter_BOM(t *testing.T) {
+	s := makeSkill("/tmp/my-skill", "my-skill", "desc")
+	s.HasBOM = true
+	results := CheckFrontmatter(s, Options{})
+	requireResultContaining(t, results, types.Warning, "byte order mark")
+	requireResult(t, results, types.Pass, `name: "my-skill" (valid)`)
+}
