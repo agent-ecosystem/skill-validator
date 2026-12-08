@@ -338,3 +338,24 @@ func TestUnrecognizedFields(t *testing.T) {
 		t.Error("expected another in unrecognized fields")
 	}
 }
+
+func TestLoadStripsBOM(t *testing.T) {
+	dir := t.TempDir()
+	content := "\ufeff---\nname: my-skill\ndescription: A test skill\n---\n# My Skill\n"
+	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if s.Frontmatter.Name != "my-skill" || s.Frontmatter.Description != "A test skill" {
+		t.Errorf("frontmatter not parsed: %+v", s.Frontmatter)
+	}
+	if !s.HasBOM {
+		t.Error("expected HasBOM to be set")
+	}
+	if s.Body != "# My Skill\n" {
+		t.Errorf("body = %q", s.Body)
+	}
+}

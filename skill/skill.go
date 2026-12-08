@@ -71,6 +71,9 @@ type Skill struct {
 	RawFrontmatter map[string]any
 	Body           string
 	RawContent     string
+	// HasBOM reports whether SKILL.md started with a UTF-8 byte order
+	// mark. Load strips it before parsing; RawContent does not include it.
+	HasBOM bool
 }
 
 // knownFrontmatterFields lists the frontmatter field names defined by the
@@ -92,10 +95,13 @@ func Load(dir string) (*Skill, error) {
 		return nil, fmt.Errorf("reading SKILL.md: %w", err)
 	}
 
-	content := string(data)
+	// A byte order mark would hide the opening "---" and with it the whole
+	// frontmatter. Parse without it, and record it so validation can warn.
+	content, hasBOM := strings.CutPrefix(string(data), "\ufeff")
 	skill := &Skill{
 		Dir:        dir,
 		RawContent: content,
+		HasBOM:     hasBOM,
 	}
 
 	fm, body, err := splitFrontmatter(content)
